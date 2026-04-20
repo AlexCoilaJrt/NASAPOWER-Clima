@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NASA POWER | Visualizador Climático Agroindustrial</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Leaflet CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: radial-gradient(circle at top right, #0f172a, #020617);
+            color: #f8fafc;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        .glass {
+            background: rgba(30, 41, 59, 0.5);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+        .map-container {
+            height: 500px;
+            border-radius: 1rem;
+            z-index: 10;
+        }
+        select {
+            background: rgba(15, 23, 42, 0.8) !important;
+            border: 1px solid rgba(255, 255, 255, 0.2) !important;
+        }
+        .stat-card {
+            transition: all 0.3s ease;
+        }
+        .stat-card:hover {
+            transform: translateY(-5px);
+            border-color: rgba(59, 130, 246, 0.5);
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #020617; }
+        ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #334155; }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <!-- Header Section -->
+    <header class="flex flex-col md:flex-row justify-between items-center mb-8 gap-4">
+        <div class="flex items-center gap-4">
+            <div class="bg-blue-600 p-3 rounded-2xl shadow-lg shadow-blue-500/20">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
+                </svg>
+            </div>
+            <div>
+                <h1 class="text-3xl font-bold tracking-tight">NASA POWER <span class="text-blue-500">Analytics</span></h1>
+                <p class="text-slate-400 text-sm">Dashboard Climático para PYMEs Agroindustriales (Perú)</p>
+            </div>
+        </div>
+        
+        <div class="flex items-center gap-3">
+            <label class="text-slate-400 font-medium">Ubicación:</label>
+            <select id="provinceSelector" class="px-4 py-2 rounded-xl text-white outline-none w-64 glass">
+                <!-- Se poblará dinámicamente -->
+            </select>
+        </div>
+    </header>
+
+    <main class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        
+        <!-- Left: Map & Stats Summary -->
+        <div class="xl:col-span-5 space-y-6">
+            <div class="glass p-4 rounded-3xl overflow-hidden relative">
+                <div id="map" class="map-container"></div>
+                <div class="absolute bottom-6 right-6 z-[1000] glass px-3 py-1 rounded-lg text-xs text-slate-300">
+                    Map Data: OpenStreetMap & Leaflet
+                </div>
+            </div>
+            
+            <div class="grid grid-cols-2 gap-4">
+                <div class="glass p-5 rounded-2xl stat-card">
+                    <span class="text-blue-400 text-xs font-bold uppercase tracking-wider">Temperatura Media</span>
+                    <div class="flex items-baseline gap-2 mt-1">
+                        <span id="avgTemp" class="text-3xl font-bold">--</span>
+                        <span class="text-slate-400">°C</span>
+                    </div>
+                </div>
+                <div class="glass p-5 rounded-2xl stat-card">
+                    <span class="text-emerald-400 text-xs font-bold uppercase tracking-wider">Precipitación Total</span>
+                    <div class="flex items-baseline gap-2 mt-1">
+                        <span id="totalPrec" class="text-3xl font-bold">--</span>
+                        <span class="text-slate-400">mm/m</span>
+                    </div>
+                </div>
+                <div class="glass p-5 rounded-2xl stat-card">
+                    <span class="text-amber-400 text-xs font-bold uppercase tracking-wider">Humedad Relativa</span>
+                    <div class="flex items-baseline gap-2 mt-1">
+                        <span id="avgHum" class="text-3xl font-bold">--</span>
+                        <span class="text-slate-400">%</span>
+                    </div>
+                </div>
+                <div class="glass p-5 rounded-2xl stat-card">
+                    <span class="text-purple-400 text-xs font-bold uppercase tracking-wider">Viento (WS2M)</span>
+                    <div class="flex items-baseline gap-2 mt-1">
+                        <span id="avgWind" class="text-3xl font-bold">--</span>
+                        <span class="text-slate-400">m/s</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right: Charts -->
+        <div class="xl:col-span-7 glass p-6 rounded-3xl space-y-8">
+            <div>
+                <h3 class="text-xl font-semibold mb-4 flex items-center gap-2">
+                    <span class="w-2 h-2 bg-blue-500 rounded-full"></span> Evolución Histórica (2021-2025)
+                </h3>
+                <div class="h-64 sm:h-80 w-full">
+                    <canvas id="tempChart"></canvas>
+                </div>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                    <h4 class="text-sm font-medium text-slate-400 mb-2 uppercase">Precipitación</h4>
+                    <div class="h-48 glass p-3 rounded-xl">
+                        <canvas id="precChart"></canvas>
+                    </div>
+                </div>
+                <div>
+                    <h4 class="text-sm font-medium text-slate-400 mb-2 uppercase">Humedad</h4>
+                    <div class="h-48 glass p-3 rounded-xl">
+                        <canvas id="humChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="mt-12 pt-8 border-t border-white/5 flex flex-col md:flex-row justify-between text-slate-500 text-xs gap-4">
+        <p>© 2026 Investigación Tesis: Estrategia de Resiliencia Climática para PYMEs</p>
+        <p>Procesado con Modelo LSTM-Attention & XAI Analysis</p>
+    </footer>
+
+    <!-- Cargar Datos (Exportados desde Python) -->
+    <script src="data_dashboard.js"></script>
+
+    <script>
+        // Configuración Global de Gráficos
+        Chart.defaults.color = '#94a3b8';
+        Chart.defaults.font.family = "'Outfit', sans-serif";
+        
+        let map, charts = {};
+        let markers = [];
+
+        function init() {
+            initMap();
+            populateProvinceSelector();
+            
+            const firstProv = Object.keys(CLIMATE_DATA).sort()[0];
+            updateDashboard(firstProv);
+            
+            document.getElementById('provinceSelector').addEventListener('change', (e) => {
+                updateDashboard(e.target.value);
+            });
+        }
+
+        function initMap() {
+            // Centro de Perú
+            map = L.map('map', {
+                zoomControl: false,
+                attributionControl: false
+            }).setView([-9.19, -75.01], 6);
+
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                maxZoom: 19
+            }).addTo(map);
+
+            L.control.zoom({ position: 'topright' }).addTo(map);
+
+            // Agregar markers para cada provincia
+            Object.entries(CLIMATE_DATA).forEach(([name, data]) => {
+                const marker = L.circleMarker([data.lat, data.lon], {
+                    radius: 6,
+                    fillColor: '#3b82f6',
+                    color: '#fff',
+                    weight: 1,
+                    opacity: 0.5,
+                    fillOpacity: 0.8
+                }).addTo(map);
+
+                marker.bindPopup(`<b>${name}</b><br>${data.departamento}`);
+                marker.on('click', () => {
+                    document.getElementById('provinceSelector').value = name;
+                    updateDashboard(name);
+                });
+                
+                markers.push({ name, marker });
+            });
+        }
+
+        function populateProvinceSelector() {
+            const selector = document.getElementById('provinceSelector');
+            const provinces = Object.keys(CLIMATE_DATA).sort();
+            
+            provinces.forEach(p => {
+                const opt = document.createElement('option');
+                opt.value = p;
+                opt.textContent = `${p} (${CLIMATE_DATA[p].departamento})`;
+                selector.appendChild(opt);
+            });
+        }
+
+        function updateDashboard(provinceName) {
+            const data = CLIMATE_DATA[provinceName];
+            if (!data) return;
+
+            // 1. Zoom Map
+            map.flyTo([data.lat, data.lon], 9, { animate: true, duration: 1.5 });
+            
+            // Highlight marker
+            markers.forEach(m => {
+                m.marker.setStyle({ fillColor: m.name === provinceName ? '#f59e0b' : '#3b82f6', radius: m.name === provinceName ? 10 : 6 });
+            });
+
+            // 2. Calculate Stats
+            const lastYear = data.series.slice(-12);
+            const avgTemp = (lastYear.reduce((acc, curr) => acc + curr.T2M, 0) / 12).toFixed(1);
+            const totalPrec = (lastYear.reduce((acc, curr) => acc + curr.PRECTOTCORR, 0) * 30).toFixed(0); // Aproximado mm/mes sumado
+            const avgHum = (lastYear.reduce((acc, curr) => acc + curr.RH2M, 0) / 12).toFixed(1);
+            const avgWind = (lastYear.reduce((acc, curr) => acc + curr.WS2M, 0) / 12).toFixed(1);
+
+            animateValue("avgTemp", avgTemp);
+            animateValue("totalPrec", totalPrec);
+            animateValue("avgHum", avgHum);
+            animateValue("avgWind", avgWind);
+
+            // 3. Update Charts
+            updateCharts(data.series);
+        }
+
+        function animateValue(id, value) {
+            document.getElementById(id).textContent = value;
+        }
+
+        function updateCharts(series) {
+            const labels = series.map(d => d.DATE);
+            const temp = series.map(d => d.T2M);
+            const prec = series.map(d => d.PRECTOTCORR);
+            const hum = series.map(d => d.RH2M);
+
+            // Main Temp Chart
+            if (charts.temp) charts.temp.destroy();
+            charts.temp = new Chart(document.getElementById('tempChart'), {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Temperatura T2M (°C)',
+                        data: temp,
+                        borderColor: '#3b82f6',
+                        backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                        fill: true,
+                        tension: 0.4,
+                        borderWidth: 3,
+                        pointRadius: 0,
+                        pointHoverRadius: 5
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false }, tooltip: { mode: 'index', intersect: false } },
+                    scales: { y: { grid: { color: 'rgba(255,255,255,0.05)' } }, x: { grid: { display: false } } }
+                }
+            });
+
+            // Prec Chart
+            if (charts.prec) charts.prec.destroy();
+            charts.prec = new Chart(document.getElementById('precChart'), {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Precipitación',
+                        data: prec,
+                        backgroundColor: '#10b981',
+                        borderRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { ticks: { display: false }, grid: { display: false } }, x: { ticks: { display: false }, grid: { display: false } } }
+                }
+            });
+
+            // Hum Chart
+            if (charts.hum) charts.hum.destroy();
+            charts.hum = new Chart(document.getElementById('humChart'), {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Humedad %',
+                        data: hum,
+                        borderColor: '#f59e0b',
+                        tension: 0.4,
+                        pointRadius: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { ticks: { display: false }, grid: { display: false } }, x: { ticks: { display: false }, grid: { display: false } } }
+                }
+            });
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
